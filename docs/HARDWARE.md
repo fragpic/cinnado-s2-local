@@ -11,12 +11,10 @@
 
 | Pad / Connector | Function | Notes |
 |---|---|---|
-| `1T` | T23ZN UART TX (115200 8N1) | Connect to USB-TTL / Raspberry Pi **RX** (e.g. Pi Pin 10) |
-| `1R` | T23ZN UART RX (115200 8N1) | Connect to USB-TTL / Raspberry Pi **TX** (e.g. Pi Pin 8) |
-| `G` / `GND` | Ground | Common ground for UART / DFU |
+| `1T` | T23ZN UART TX (115200 8N1) | Optional serial console — connect to USB-TTL / Raspberry Pi **RX** (e.g. Pi Pin 10) |
+| `1R` | T23ZN UART RX (115200 8N1) | Optional serial console — connect to USB-TTL / Raspberry Pi **TX** (e.g. Pi Pin 8) |
+| `G` / `GND` | Ground | Common ground for UART |
 | `3V` | 3.3V rail | Test point only — do not backfeed |
-| `BOOTSET` | Ingenic USB Boot (DFU) | Short to `GND` while tapping `RST` to enter USB DFU (`a108:c309`) |
-| `DM` / `DP` | USB D- / D+ | Note: The external USB-C port is **charge-only** (no data lines); USB DFU uses the internal `DM`/`DP` pads |
 | `BAT` | Li-Ion Battery | 3-pin JST (`BAT+`, `NTC`, `BAT-`); `NTC`↔`BAT-` low resistance is normal by design |
 | `Solar input` | 5V Solar Panel | Charges battery cleanly (`charge_status=1`) |
 | `SPK` | Speaker | Driven by `lp_mgr` (`s2_ipc siren_control`) |
@@ -31,4 +29,4 @@
 
 ## Recovery Notes
 - **External microSD Recovery (`S2_RECOVER`):** Once running our custom `/system`, create an empty file `S2_RECOVER` on a FAT32 microSD card alongside `wifi.conf`, `local.conf`, or `local_agent.sh` to recover without opening the housing.
-- **USB DFU Watchdog:** In USB DFU mode, the ATBM6441 watchdog cuts off power after ~15–20 seconds. Keep DFU writes small (64 KB `1_tag` shell boot takes ~2s), then boot `rdinit=/bin/sh`, run `mcu_test --wdt_disable`, and flash `/dev/mtd6` over Wi-Fi via `/sbin/flashcp -v`.
+- **Full Re-Flash via microSD (`[BURNROM]`):** You can flash a full 16 MB image (`s2full.bin` + `upgrade.conf`) directly via the external microSD slot without opening the camera — see the Quick Start in the main `README.md`.

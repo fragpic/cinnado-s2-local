@@ -128,8 +128,8 @@ docker run --rm -v "$PWD:/src" muslcc/x86_64:mipsel-linux-muslsf sh -c '
 4. Block each camera's MAC from WAN egress and router DNS (`53/udp`, `53/tcp`) on your router.
 
 ## Credits
-- `themactep/thingino-firmware` & `thingino-dfu` for T23 USB DFU bootstrap tooling
 - `CapnRon/un-jzlzma` for unpacking Ingenic `jzlzma` rootfs images
+- `themactep/thingino-firmware` for Ingenic T23 community references
 
 ## License
 MIT
