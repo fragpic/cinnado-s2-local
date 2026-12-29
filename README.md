@@ -22,27 +22,23 @@ Run **Cinnado S2** (Wansview / AJCloud platform — **Ingenic T23ZN + OS02G10 + 
 > [!WARNING]
 > **Untested on hardware. Use at your own risk.** Only the earlier personalized build ran on two cameras. This beta is for the **Cinnado S2, board `25-BC06JG2101`** ([board photos](docs/HARDWARE.md)). It overwrites the **entire flash**, including your camera’s identity and calibration, with donor hardware settings and a zeroed device ID. It may brick the camera or require physical recovery. If you need to preserve your factory data, do not install this image.
 
-Download these three files from [v1.0.0-beta](https://github.com/fragpic/cinnado-s2-local/releases/tag/v1.0.0-beta), not the source archives:
+**[Download the v1.0.0-beta firmware ZIP (9.2 MiB)](https://github.com/fragpic/cinnado-s2-local/releases/download/v1.0.0-beta/cinnado-s2-v1.0.0-beta.zip)**
 
-| File | When to use it |
-| --- | --- |
-| [s2full.bin](https://github.com/fragpic/cinnado-s2-local/releases/download/v1.0.0-beta/s2full.bin) | Step 1: full firmware image (16,777,216 bytes) |
-| [upgrade.conf](https://github.com/fragpic/cinnado-s2-local/releases/download/v1.0.0-beta/upgrade.conf) | Step 1 only: triggers the full flash |
-| [setup.conf](https://github.com/fragpic/cinnado-s2-local/releases/download/v1.0.0-beta/setup.conf) | Step 2 only: blank Wi-Fi and bridge settings |
+Extract the ZIP on your computer. Use `1-flash/` first and `2-setup/` after the camera reboots. Copy the files inside each folder to the card, not the folders themselves.
 
 Before starting, [deploy the bridge](#deploying-cinnado-s2-bridge--frigate-018) and register your camera’s Wi-Fi MAC. The camera needs access to the bridge on TCP ports `8765` (agent download and settings) and `12911` (wake). The repository’s `local_agent.sh` uses `192.168.1.100` for wake; if your bridge uses another address, change the IP in `arm_keepalive` before building the bridge.
 
 ### 1. Flash the camera
 
 1. Check the SHA-256 of `s2full.bin` against the [release notes](https://github.com/fragpic/cinnado-s2-local/releases/tag/v1.0.0-beta). Use a microSD card with an MBR partition table and FAT32 as the first partition.
-2. **Copy** `s2full.bin` and `upgrade.conf` to the card’s top level, keeping those exact names. Do **not** write the `.bin` as a disk image. Leave `setup.conf` on your computer for now.
+2. From `1-flash/`, copy `s2full.bin` and `upgrade.conf` to the card’s top level, keeping those exact names. Do **not** write the `.bin` as a disk image.
 3. Connect stable USB-C power. Wake the camera **without the card**, wait 10–15 seconds, then insert it. Do not interrupt power or remove the card during the write.
 4. The earlier build flashed for about 45–90 seconds with a fast blinking red LED. **Remove the card when the camera reboots** (IR-cut click or blue LED), not just when time has elapsed. Leaving `upgrade.conf` on the card can trigger another flash.
 
 ### 2. Configure Wi-Fi and the bridge
 
 1. On your computer, **delete `upgrade.conf` and `s2full.bin` from the card**. Setup will not run while `upgrade.conf` is present.
-2. Edit `setup.conf` as plain text. Replace the examples below with your own values. Use no surrounding quotes, no colon in the network name, and a numeric IPv4 address without `http://` or a port.
+2. Edit `2-setup/setup.conf` as plain text. Replace the examples below with your own values. Use no surrounding quotes, no colon in the network name, and a numeric IPv4 address without `http://` or a port.
 
    ```ini
    WIFI_SSID=YourNetwork
