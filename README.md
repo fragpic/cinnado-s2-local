@@ -17,25 +17,43 @@ Run **Cinnado S2** (Wansview / AJCloud platform — **Ingenic T23ZN + OS02G10 + 
 
 ---
 
-## Quick Start: Tool-Free microSD Upgrade (`[BURNROM]`)
+## Quick start: microSD install (v1.0.0-beta)
 
-Stock firmware includes a built-in microSD full-flash mode (`[BURNROM]`) inside `/system/bin/sd_upgrade` (invoked automatically by `/usr/bin/fsck_mount_mmc.sh` when `upgrade.conf` is on partition 1 of an MBR FAT32 card). Once you have built a 16 MB image (`s2full.bin` = stock flash + custom `1_tag` + custom `6_system`), you can flash additional cameras **without opening the case**:
+> [!WARNING]
+> **Untested on hardware. Use at your own risk.** Only the earlier personalized build ran on two cameras. This beta is for the **Cinnado S2, board `25-BC06JG2101`** ([board photos](docs/HARDWARE.md)). It overwrites the **entire flash**, including your camera’s identity and calibration, with donor hardware settings and a zeroed device ID. It may brick the camera or require physical recovery. If you need to preserve your factory data, do not install this image.
 
-1. **Prepare a FAT32 MBR microSD card** (even a Raspberry Pi's `/boot/firmware` FAT32 partition works!) and copy two files to the root:
-   - `s2full.bin` (exact `16,777,216`-byte image)
-   - `upgrade.conf`:
-     ```ini
-     [BURNROM]
-     VERSION=99.00.00.01
-     BIN_FILE=s2full.bin
-     ```
-2. **Plug the camera into USB-C power** (critical — losing power during a 16 MB SPI NOR write will brick the flash!).
-3. **Wake the camera WITHOUT the SD card inserted** and wait **~10–15 seconds** so stock `insmod_vfat` finishes loading FAT32 modules.
-4. **Insert the microSD card** and leave it alone for **~45–90 seconds** (fast blinking red LED while flashing) until the camera reboots (IR-cut click / blue LED).
-5. **Remove the microSD card immediately on reboot** (otherwise `sd_upgrade` could trigger again!).
-6. On its first boot on your LAN, `ajcloud` automatically pulls `local_agent.sh`, `s2_keepalive`, and `s2_tune` from `cinnado-s2-bridge`, joins Home Assistant & Frigate, and arms `Wake Camera`!
+Download these three files from [v1.0.0-beta](https://github.com/fragpic/cinnado-s2-local/releases/tag/v1.0.0-beta), not the source archives:
 
-> **Note:** This repository contains **only original open-source scripts, C helpers, and bridge code** — no proprietary vendor binaries, stock flash dumps, Wi-Fi passwords, or SSH keys are included. To build your own `s2full.bin` from your camera's stock dump, see [**`docs/HARDWARE.md`**](docs/HARDWARE.md).
+| File | When to use it |
+| --- | --- |
+| [s2full.bin](https://github.com/fragpic/cinnado-s2-local/releases/download/v1.0.0-beta/s2full.bin) | Step 1: full firmware image (16,777,216 bytes) |
+| [upgrade.conf](https://github.com/fragpic/cinnado-s2-local/releases/download/v1.0.0-beta/upgrade.conf) | Step 1 only: triggers the full flash |
+| [setup.conf](https://github.com/fragpic/cinnado-s2-local/releases/download/v1.0.0-beta/setup.conf) | Step 2 only: blank Wi-Fi and bridge settings |
+
+Before starting, [deploy the bridge](#deploying-cinnado-s2-bridge--frigate-018) and register your camera’s Wi-Fi MAC. The camera needs access to the bridge on TCP ports `8765` (agent download and settings) and `12911` (wake). The repository’s `local_agent.sh` uses `192.168.1.100` for wake; if your bridge uses another address, change the IP in `arm_keepalive` before building the bridge.
+
+### 1. Flash the camera
+
+1. Check the SHA-256 of `s2full.bin` against the [release notes](https://github.com/fragpic/cinnado-s2-local/releases/tag/v1.0.0-beta). Use a microSD card with an MBR partition table and FAT32 as the first partition.
+2. **Copy** `s2full.bin` and `upgrade.conf` to the card’s top level, keeping those exact names. Do **not** write the `.bin` as a disk image. Leave `setup.conf` on your computer for now.
+3. Connect stable USB-C power. Wake the camera **without the card**, wait 10–15 seconds, then insert it. Do not interrupt power or remove the card during the write.
+4. The earlier build flashed for about 45–90 seconds with a fast blinking red LED. **Remove the card when the camera reboots** (IR-cut click or blue LED), not just when time has elapsed. Leaving `upgrade.conf` on the card can trigger another flash.
+
+### 2. Configure Wi-Fi and the bridge
+
+1. On your computer, **delete `upgrade.conf` and `s2full.bin` from the card**. Setup will not run while `upgrade.conf` is present.
+2. Edit `setup.conf` as plain text. Replace the examples below with your own values. Use no surrounding quotes, no colon in the network name, and a numeric IPv4 address without `http://` or a port.
+
+   ```ini
+   WIFI_SSID=YourNetwork
+   WIFI_PASS=YourWiFiPassword
+   BRIDGE_IP=192.168.1.100
+   ```
+
+3. Copy only `setup.conf` to the card’s top level. Wake the camera and insert the card within the first minute. If the first setup window has passed, wake it again with the setup card inserted.
+4. Check your router for a DHCP lease and the bridge for a check-in. The first wake may only download the agent; wake the camera again to start it. Once configured, remove the card and erase `setup.conf` from it: **it contains your Wi-Fi password in plain text**.
+
+Setup is a first-run import, not a way to overwrite existing settings. For later changes, see [microSD recovery](docs/HARDWARE.md#recovery-notes). The beta does not include an authorized SSH key, so do not rely on SSH for recovery.
 
 ---
 
