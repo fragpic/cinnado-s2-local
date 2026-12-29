@@ -1,0 +1,13 @@
+#!/bin/sh
+/usr/bin/insmod_vfat "$@"
+# All-day motion policy: without one, lp_mgr disables PIR at every sleep
+F=/config/profiles/storage_config.ini
+A=i9Z8LnYLBwPnjFH2HPPqocnW1ZwdAG9s6m25xyq43JmMmbMajPYvgp8iQwCK9KX1zwpWW1hJSuDtWuLpZmPm527ktXULjtxHK2uHAtgQSn9MjE4CXXXBs7Z1FASbZTxPrS1pPSUkLtmbqqCL2U9G1zoUMXLNBZy5Ev4n7YeyrJAkm9Q8ZDEDJD2fr3mXhUuQCzhtewTtgtLJPijTdZFmKp2DeeyYXwbumTKAyuMYPZjiJzLXzG2GJPFFjM
+if [ ! -s "$F" ]; then
+    mkdir -p /config/profiles
+    printf '[STORAGE]\nalarm=%s\n' "$A" > "$F.new" && mv -f "$F.new" "$F" && sync
+elif ! grep -q '^alarm=' "$F"; then
+    echo "[s2-boot] storage_config.ini has no alarm policy" > /dev/console
+fi
+/bin/ash /system/bin/ajcloud --launcher </dev/null >/dev/null 2>&1 &
+exit 0

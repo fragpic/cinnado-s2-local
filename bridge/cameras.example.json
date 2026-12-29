@@ -1,0 +1,16 @@
+[
+  {
+    "mac": "AA:BB:CC:DD:EE:01",
+    "id": "cam_front",
+    "name": "Cinnado S2 Front",
+    "ip": "192.168.1.180",
+    "frigate_name": "cam_front",
+    "awake_sec": 90,
+    "pir_range": 2,
+    "video_kbps": 3072,
+    "video_minqp": 24,
+    "tz": "MST7",
+    "siren_enabled": true,
+    "siren_sec": 5
+  }
+]

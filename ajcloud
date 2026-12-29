@@ -1,0 +1,174 @@
+#!/bin/sh
+# Launcher. lp_mgr also starts this path without arguments: that must be a no-op.
+[ "$1" = "--launcher" ] || exit 0
+export PATH=/common/bin:/system/bin:/bin:/sbin:/usr/bin:/usr/sbin
+export LD_LIBRARY_PATH=/common/lib:/system/lib:/usr/lib
+mkdir /tmp/s2_launcher.lock 2>/dev/null || exit 0
+
+CONF=/config/local.conf
+WIFI_CONF=/config/wifi.conf
+AGENT=/config/local_agent.sh
+GOOD=/config/local_agent.good.sh
+TRY=/config/.agent_try
+REBIND=/config/.s2_rebind
+APID=/tmp/s2_agent.pid
+HEALTHY=/tmp/s2_agent_ok
+SD=/tmp/mnt/sdcard
+ENV_OK='senv;[HW];init_vw=2304;init_vh=1296;nrvbs=1;[IR];ir_mode=auto;ir_led=auto;[AUDIO];mic=on;[VIDEO];antiflicker=2;flip=off;[IVS];sense=3;clip_length=10;retrigger_time=30;[IOT];ZONE=Asia/Hong_Kong;TZ=HKT-8;fac=0;access_key=local;[DEV];device_type=4;[PMODE];pmode=1;[WIFI];SSID2=596f75725f53534944;PASS2=;eenv;'
+
+log() { echo "[s2-boot] $*" > /dev/console; }
+sum() { md5sum "$1" 2>/dev/null | cut -d' ' -f1; }
+
+run_max() {   # run_max SECONDS CMD...
+    _t="$1"; shift
+    "$@" & _p=$!; _i=0
+    while [ "$_i" -lt "$_t" ] && kill -0 "$_p" 2>/dev/null; do sleep 1; _i=$((_i + 1)); done
+    kill -9 "$_p" 2>/dev/null
+    wait "$_p" 2>/dev/null
+}
+
+power_off() {
+    mkdir /tmp/s2_off.lock 2>/dev/null || exit 0
+    [ -s "$APID" ] && kill "$(cat "$APID")" 2>/dev/null
+    sync
+    while :; do
+        run_max 5 mcu_test --pir_enable >/dev/null 2>&1
+        run_max 10 mcu_test --master_poweroff >/dev/null 2>&1
+        sleep 5
+    done
+}
+
+read_kv() {
+    [ -f "$1" ] || return 1
+    while IFS= read -r _l || [ -n "$_l" ]; do
+        case "$_l" in "$2="*) printf '%s\n' "${_l#*=}"; return 0 ;; esac
+    done < "$1"
+    return 1
+}
+
+has_lan_ip() { ifconfig wlan0 2>/dev/null | grep 'inet addr:' | grep -vq '192\.168\.43\.'; }
+wait_ip() {
+    _w=0
+    while [ "$_w" -lt "$1" ]; do has_lan_ip && return 0; sleep 1; _w=$((_w + 1)); done
+    return 1
+}
+wifi_join() {
+    _f="$WIFI_CONF"; [ -s "$_f" ] || _f=/system/etc/wifi.conf
+    _s="$(read_kv "$_f" WIFI_SSID)"; _k="$(read_kv "$_f" WIFI_PASS)"
+    [ -n "$_s" ] && [ -n "$_k" ] && run_max 10 mcu_test --wifi_connect="$_s:$_k" >/dev/null 2>&1
+}
+
+is_bound() {
+    _c="$(cat /proc/cmdline)"; _i="${_c#*\[IOT\];}"
+    [ "$_i" = "$_c" ] && return 1
+    case ";${_i%%\[*}" in *";access_key="[!\;]*) return 0 ;; esac
+    return 1
+}
+rebind() {    # --env rewrites copy A only; the dump lists A and B, so expect 2 hits
+    printf '%s' "$ENV_OK" > /tmp/cmdline.new && mv -f /tmp/cmdline.new /tmp/cmdline
+    tag_generator --update --tag_path=/dev/mtdblock1 --env="$ENV_OK" >/dev/null 2>&1
+    sync
+    [ "$(tag_generator -d /dev/mtdblock1 2>/dev/null | grep -c 'access_key=local')" = 2 ]
+}
+
+start_ssh() {
+    printf 'root:x:0:0:root:/root:/bin/sh\nmessagebus:x:100:100:messagebus:/:/bin/sh\n' > /etc/passwd
+    printf '/bin/sh\n/bin/ash\n' > /etc/shells
+    rm -rf /root; mkdir -p /root/.ssh; chmod 700 /root /root/.ssh
+    _ak=/config/authorized_keys; [ -s "$_ak" ] || _ak=/system/etc/authorized_keys
+    cp -f "$_ak" /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys
+    _hk=/config/dropbear_ed25519_host_key
+    [ -s "$_hk" ] || { rm -f "$_hk"; dropbearkey -t ed25519 -f "$_hk" >/dev/null 2>&1; sync; }
+    if dropbear -r "$_hk" -D /root/.ssh -s -p 22 >/dev/null 2>&1; then log "SSH up"; else log "SSH FAILED"; fi
+}
+
+install_agent() {
+    [ -s "$1" ] || return 1
+    [ "$(sum "$1")" = "$(sum "$AGENT")" ] && return 0
+    _n=/config/.local_agent.sh.new
+    if cp "$1" "$_n" && /bin/ash -n "$_n" 2>/dev/null && chmod 700 "$_n" && sync && mv -f "$_n" "$AGENT" && sync; then
+        log "agent installed"; return 0
+    fi
+    rm -f "$_n"; return 1
+}
+run_agent() {
+    [ -s "$1" ] && /bin/ash -n "$1" 2>/dev/null || return 1
+    rm -f "$HEALTHY"
+    /bin/ash "$1" & _a=$!
+    echo "$_a" > "$APID"
+    wait "$_a"; _r=$?
+    [ -d /tmp/s2_off.lock ] && exit 0
+    rm -f "$APID"
+    return "$_r"
+}
+
+# 1. Deadline first: nothing below may outlive it
+( sleep 600; log "hard deadline"; power_off ) &
+
+# 1b. Hold lp_mgr awake early (before factory-reset Wi-Fi rejoin, which can take ~25s)
+if [ -x /system/bin/s2_hold ]; then
+    ( _n=0; while [ "$_n" -lt 5 ]; do s2_hold; sleep 1; _n=$((_n + 1)); done ) >/dev/null 2>&1 &
+fi
+
+# 2. UART login
+printf 'cinnado\ncinnado\n' | passwd root >/dev/null 2>&1
+
+# 3. Factory-reset recovery: restore the bind flag, reboot once, then rejoin Wi-Fi
+if is_bound; then
+    if [ -f "$REBIND" ]; then wifi_join; wait_ip 15 && rm -f "$REBIND" && sync; fi
+elif [ ! -f "$REBIND" ]; then
+    touch "$REBIND"; sync
+    if rebind; then log "tag restored, rebooting"; reboot; exit 0; fi
+    log "tag restore FAILED"
+fi
+
+start_ssh
+
+# 5. Explicit microSD recovery
+if [ -b /dev/mmcblk0 ]; then
+    _w=0; while [ "$_w" -lt 3 ] && ! grep -q " $SD " /proc/mounts; do sleep 1; _w=$((_w + 1)); done
+fi
+if [ -f "$SD/S2_RECOVER" ]; then
+    [ -s "$SD/wifi.conf" ] && cp -f "$SD/wifi.conf" "$WIFI_CONF" && chmod 600 "$WIFI_CONF"
+    [ -s "$SD/local.conf" ] && cp -f "$SD/local.conf" "$CONF" && chmod 600 "$CONF"
+    sync
+    install_agent "$SD/local_agent.sh"
+fi
+
+# 6. Unproven agent gets one attempt; if it hung or crashed last wake, roll back
+M="$(sum "$AGENT")"
+if [ -n "$M" ] && [ "$M" != "$(sum "$GOOD")" ]; then
+    if [ "$(cat "$TRY" 2>/dev/null)" = "$M" ] && [ -s "$GOOD" ]; then
+        log "agent failed last wake, rolling back"; install_agent "$GOOD"
+    else
+        echo "$M" > "$TRY"; sync
+    fi
+fi
+
+OK=0
+if run_agent "$AGENT"; then
+    OK=1
+    if [ "$M" != "$(sum "$GOOD")" ]; then
+        if [ -f "$HEALTHY" ] && [ "$M" = "$(sum "$AGENT")" ]; then
+            cp -f "$AGENT" "$GOOD.new" && sync && mv -f "$GOOD.new" "$GOOD"
+        fi
+        rm -f "$TRY"; sync
+    fi
+elif run_agent "$GOOD"; then
+    OK=1; install_agent "$GOOD"
+fi
+
+# 7. No working agent: fetch one for the next wake, leave SSH up for 180 s
+if [ "$OK" = 0 ]; then
+    has_lan_ip || { wifi_join; wait_ip 15; }
+    if has_lan_ip; then
+        URL="$(read_kv "$CONF" BRIDGE_URL)"; URL="${URL:-http://192.168.1.100:8765}"
+        WANT="$(curl -fsS --connect-timeout 3 --max-time 6 "$URL/s2/agent.md5" 2>/dev/null | cut -d' ' -f1)"
+        if [ -n "$WANT" ] && curl -fsS --connect-timeout 3 --max-time 10 "$URL/s2/agent.sh" -o /tmp/s2_new.sh 2>/dev/null; then
+            [ "$(sum /tmp/s2_new.sh)" = "$WANT" ] && install_agent /tmp/s2_new.sh
+        fi
+        sleep 180
+    fi
+fi
+
+power_off
